@@ -1,6 +1,6 @@
 import asyncio
 import os
-import shutil
+import tempfile
 import time
 from typing import List, Dict, Any
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -12,7 +12,7 @@ from app.knowledge_crystal.models import (
 from app.knowledge_crystal.services import (
     KBPageService, KBChatService
 )
-from app.knowledge_crystal.vector_store import get_vector_store
+from app.knowledge_crystal.vector_store import init_vector_store
 
 ARTIFACT_PATH = r"C:\Users\gauri\.gemini\antigravity-ide\brain\2871eaca-0d8c-4011-9f1a-add5769f72c3\rag_stress_test_results.md"
 
@@ -138,13 +138,14 @@ TEST_QUERIES = [
 async def run_stress_test():
     print("Connecting to MongoDB...")
     client = AsyncIOMotorClient(settings.MONGODB_URL)
-    db = client[settings.MONGODB_DB_NAME]
+    # Separate database and vector store: this script wipes both before seeding
+    db = client[f"{settings.MONGODB_DB_NAME}_stress_test"]
     
     print("Wiping existing kb_pages...")
     await db["kb_pages"].delete_many({})
     
     # Re-initialize vector store
-    vector_store = get_vector_store()
+    vector_store = init_vector_store(tempfile.mkdtemp(prefix="sentinelops_stress_test_"))
     
     print("Wiping ChromaDB collection...")
     try:

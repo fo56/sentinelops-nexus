@@ -16,7 +16,7 @@ from .services import (
     KBPageService, KBSearchService,
     KBChatService, KBDocumentService
 )
-from app.utils.dependencies import get_db, get_current_user
+from app.utils.dependencies import get_db, get_current_user, get_current_admin
 
 router = APIRouter(prefix="/kb", tags=["knowledge-crystal"])
 
@@ -24,7 +24,8 @@ router = APIRouter(prefix="/kb", tags=["knowledge-crystal"])
 @router.post("/create", response_model=dict)
 async def create_kb_page(
     page_data: KBPageCreate,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(get_current_admin)
 ):
     """
     Create a new knowledge page and generate embeddings
@@ -48,13 +49,16 @@ async def create_kb_page(
 @router.get("/page/{page_id}", response_model=dict)
 async def get_kb_page(
     page_id: str,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
     """Retrieve a knowledge page by ID"""
     service = KBPageService(db)
     page = await service.get_page(page_id)
     
-    if not page:
+    # Non-admins only see their own category; report others as missing
+    role = current_user.get("role")
+    if not page or (role != "admin" and page.get("category") != role):
         raise HTTPException(status_code=404, detail="Page not found")
     
     return {
@@ -134,7 +138,8 @@ async def list_kb_pages(
 async def update_kb_page(
     page_id: str,
     update_data: KBPageUpdate,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(get_current_admin)
 ):
     """Update a knowledge page (re-indexes if content changed)"""
     service = KBPageService(db)
@@ -152,7 +157,8 @@ async def update_kb_page(
 @router.delete("/page/{page_id}", response_model=dict)
 async def delete_kb_page(
     page_id: str,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(get_current_admin)
 ):
     """Delete a knowledge page and its chunks"""
     service = KBPageService(db)
@@ -254,7 +260,7 @@ async def upload_document(
     doc_upload: KBDocumentUpload,
     file_content: str,
     db: AsyncIOMotorDatabase = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_admin)
 ):
     """
     Upload a document to Knowledge Crystal (Admin only)
@@ -293,7 +299,10 @@ async def upload_document(
 
 
 @router.get("/stats", response_model=dict)
-async def get_kb_stats(db: AsyncIOMotorDatabase = Depends(get_db)):
+async def get_kb_stats(
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(get_current_admin)
+):
     """Get statistics about the knowledge base"""
     service = KBPageService(db)
     

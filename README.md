@@ -68,13 +68,15 @@ OLLAMA_MODEL=llama3.2:1b
 OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 
 # JWT Authentication
-SECRET_KEY=generate_a_secure_random_key_here
+# Generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+SECRET_KEY=
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
 
 # Default Admin Credentials
 DEFAULT_ADMIN_USERNAME=admin
-DEFAULT_ADMIN_PASSWORD=change_this_immediately
+# Leave empty to have the admin creation script generate and print one
+DEFAULT_ADMIN_PASSWORD=
 ```
 
 ### Installation Steps

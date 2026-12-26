@@ -25,6 +25,13 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
+# Missions in these states are finished and no longer occupy an agent
+CLOSED_STATUSES = {
+    MissionStatus.COMPLETED.value,
+    MissionStatus.FAILED.value,
+    MissionStatus.ABORTED.value
+}
+
 
 class MissionService:
     """Mission management service"""
@@ -229,8 +236,8 @@ class MissionService:
                 detail="Mission not found"
             )
 
-        # If mission is assigned, free up the agent
-        if mission.get("assigned_agent_id"):
+        # If mission is still active and assigned, free up the agent
+        if mission.get("assigned_agent_id") and mission.get("status") not in CLOSED_STATUSES:
             await self._update_agent_availability(mission["assigned_agent_id"], "free", -1)
 
         # Mark as aborted instead of deleting
@@ -298,6 +305,12 @@ class MissionService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Mission not found"
+            )
+
+        if mission.get("status") in CLOSED_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot assign a mission that is {mission['status']}"
             )
 
         # Check if mission is already assigned
@@ -373,15 +386,15 @@ class MissionService:
         logger.info(f" Mission {mission_id} assigned to agent {assignment.agent_id}")
         response = await self.get_mission(mission_id)
         
-        await manager.broadcast_to_room(
-            mission_id,
-            {
-                "type": "mission_assigned",
-                "mission_id": mission_id,
-                "data": jsonable_encoder(response),
-                "user": assigned_by
-            }
-        )
+        message = {
+            "type": "mission_assigned",
+            "mission_id": mission_id,
+            "data": jsonable_encoder(response),
+            "user": assigned_by
+        }
+        await manager.broadcast_to_room(mission_id, message)
+        # The agent has not joined this mission's room yet, so notify them directly
+        await manager.send_to_user(agent["email"], message)
         
         return response
 
@@ -427,6 +440,12 @@ class MissionService:
                     detail="You can only update missions assigned to you"
                 )
 
+        if mission.get("status") in CLOSED_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Mission is already {mission['status']}"
+            )
+
         # Update mission status
         update_doc = {
             "status": status_update.status.value,
@@ -436,31 +455,40 @@ class MissionService:
         if status_update.completion_notes:
             update_doc["completion_notes"] = status_update.completion_notes
 
-        # If completing or failing, set completion time and update agent score
-        if status_update.status in [MissionStatus.COMPLETED, MissionStatus.FAILED]:
-            update_doc["completed_at"] = datetime.utcnow()
-            
-            # Update agent score and stats
-            if mission.get("assigned_agent_id"):
-                agent_id = mission["assigned_agent_id"]
-                score_change = 50 if status_update.status == MissionStatus.COMPLETED else -25
-                
-                await self._update_agent_score(agent_id, score_change, status_update.status.value)
-                await self._update_agent_availability(agent_id, "free", -1)
-            
-            # If mission failed, reset it to pending for reassignment (excluding previous agent)
-            if status_update.status == MissionStatus.FAILED:
-                update_doc["status"] = MissionStatus.PENDING.value
-                update_doc["previous_assigned_agent_id"] = mission.get("assigned_agent_id")
-                update_doc["assigned_agent_id"] = None
-                update_doc["assigned_agent_name"] = None
-                update_doc["assigned_agent_score"] = None
-                update_doc["completed_at"] = None  # Clear completion time for pending state
+        agent_id = mission.get("assigned_agent_id")
 
-        await self.missions_collection.update_one(
-            {"_id": mission_obj_id},
+        if status_update.status == MissionStatus.COMPLETED:
+            update_doc["completed_at"] = datetime.utcnow()
+        elif status_update.status in [MissionStatus.FAILED, MissionStatus.PENDING]:
+            # Back to pending for reassignment (excluding the agent if they failed it)
+            update_doc["status"] = MissionStatus.PENDING.value
+            update_doc["assigned_agent_id"] = None
+            update_doc["assigned_agent_name"] = None
+            update_doc["assigned_agent_score"] = None
+            if status_update.status == MissionStatus.FAILED:
+                update_doc["previous_assigned_agent_id"] = agent_id
+
+        # Matching on the state read above means simultaneous submissions only count once
+        result = await self.missions_collection.update_one(
+            {
+                "_id": mission_obj_id,
+                "status": mission["status"],
+                "assigned_agent_id": agent_id
+            },
             {"$set": update_doc}
         )
+        if result.matched_count == 0:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Mission was changed by someone else, please refresh"
+            )
+
+        # Score the agent and free them once the mission is no longer in progress
+        if agent_id and status_update.status != MissionStatus.IN_PROGRESS:
+            if status_update.status in [MissionStatus.COMPLETED, MissionStatus.FAILED]:
+                score_change = 50 if status_update.status == MissionStatus.COMPLETED else -25
+                await self._update_agent_score(agent_id, score_change, status_update.status.value)
+            await self._update_agent_availability(agent_id, "free", -1)
 
         # Log activity
         await self._log_activity(

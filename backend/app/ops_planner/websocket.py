@@ -114,6 +114,19 @@ class ConnectionManager:
         for client_id in disconnected_clients:
             self.disconnect(client_id)
 
+    async def send_to_user(self, email: str, message: dict):
+        """
+        Send message to every open connection of one user
+        
+        Args:
+            email: Email of the user to notify
+            message: Message data to send
+        """
+        for client_id, info in list(self.client_info.items()):
+            connection = self.active_connections.get(client_id)
+            if connection and info.get("email") == email:
+                await self.send_personal_message(message, connection)
+
     async def broadcast_to_room(self, mission_id: str, message: dict):
         """
         Broadcast message to all clients in a specific mission room
