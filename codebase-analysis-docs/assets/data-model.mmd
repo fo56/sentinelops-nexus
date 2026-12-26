@@ -1,0 +1,66 @@
+erDiagram
+  users ||--o{ missions : "assigned_agent_id (string)"
+  users ||--o{ issues : "assigned_to, created_by (string)"
+  users ||--o{ identity_logs : "user_id (string)"
+  missions ||--o{ mission_activity : "mission_id (string)"
+  kb_pages ||--o{ chroma_chunks : "page_id metadata"
+  users {
+    ObjectId _id
+    string email "unique index"
+    string password "bcrypt"
+    string role "admin, technician, agent"
+    string status "active, suspended"
+    int score
+    string availability "free, busy, unavailable"
+    int active_missions
+    string token "login token, plaintext"
+    date token_expires_at
+  }
+  missions {
+    ObjectId _id
+    string status
+    string difficulty "search, hard, insane"
+    string assigned_agent_id
+    string previous_assigned_agent_id
+    array documents "embedded"
+  }
+  issues {
+    ObjectId _id
+    int issue_number
+    string status
+    string priority
+    string category
+    string assigned_to
+    array activity_log "embedded"
+    array ai_suggestions "embedded"
+  }
+  counters {
+    string _id "issue_number"
+    int seq
+  }
+  mission_activity {
+    ObjectId _id
+    string mission_id
+    string action
+    date timestamp
+  }
+  identity_logs {
+    ObjectId _id
+    string user_id
+    string status
+    date login_time
+  }
+  kb_pages {
+    ObjectId _id
+    string category "agent, technician"
+    string visibility "stored, not enforced"
+    string content
+    string long_summary
+    string status "indexing, indexed, error"
+  }
+  chroma_chunks {
+    string id "pageid_chunk_n"
+    string page_id
+    string category
+    string country
+  }

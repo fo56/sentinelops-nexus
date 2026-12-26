@@ -1,0 +1,9 @@
+stateDiagram-v2
+  [*] --> pending: create
+  pending --> in_progress: assign
+  in_progress --> completed: complete, +50
+  in_progress --> pending: fail, -25, same agent barred
+  in_progress --> pending: set pending, no score change
+  pending --> aborted: abort
+  in_progress --> aborted: abort
+  completed --> aborted: DELETE

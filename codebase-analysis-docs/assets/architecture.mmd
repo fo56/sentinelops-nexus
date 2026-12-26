@@ -1,0 +1,32 @@
+flowchart LR
+  SPA["React SPA<br/>frontend/src"]
+  API["FastAPI app<br/>backend/app/main.py"]
+  AUTH["identity_vault<br/>/auth and /admin"]
+  OPS["ops_planner<br/>/api/ops-planner"]
+  WS["ConnectionManager<br/>in-process WebSocket rooms"]
+  FAC["facility_ops<br/>/facility-ops"]
+  KB["knowledge_crystal<br/>/kb"]
+  DEPS["utils/dependencies.py<br/>JWT, then user lookup"]
+  MONGO[("MongoDB")]
+  CHROMA[("ChromaDB<br/>./vector_db")]
+  OLLAMA["Ollama HTTP API"]
+  DISK[("uploads/missions")]
+  SPA -->|"REST and SSE"| API
+  SPA <-->|"WebSocket, JWT in query"| WS
+  API --> AUTH
+  API --> OPS
+  API --> FAC
+  API --> KB
+  AUTH --> DEPS
+  OPS --> DEPS
+  FAC --> DEPS
+  KB --> DEPS
+  DEPS --> MONGO
+  AUTH --> MONGO
+  OPS --> MONGO
+  OPS --> WS
+  OPS --> DISK
+  FAC --> MONGO
+  KB --> MONGO
+  KB --> CHROMA
+  KB --> OLLAMA
