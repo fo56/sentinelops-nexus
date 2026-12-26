@@ -4,7 +4,7 @@
 |---|---|
 | Commit | `2d86f14788f25100463cc97e92e09f65f7acd997` (merge of pull request 1, the fix-up) |
 | Branch | `claude/project-thread-tgex6s`, identical to `main` at this commit |
-| Working tree | Clean when analysed; this folder is the only addition |
+| Working tree | Clean when analysed. The same pull request adds this folder and corrects `README.md` and `backend/.env.example`; application code is unchanged |
 | Date | 2026-12-26 |
 | Checks run | Python syntax: 34 of 34 files parse. JSX syntax: 46 of 46 files parse. Undefined-variable check: 1 error (`frontend/src/pages/FacilityOps.jsx:291`). Build, repo lint and the RAG scripts were not run, see [section 13](#13-build-run-and-test). |
 
@@ -397,11 +397,13 @@ Backend settings load from `.env` in the **current directory**, so run the backe
 
 **Declared in `backend/app/config/settings.py` but never used**, so setting them has no effect: `DEBUG`, `AI_PROVIDER`, `UPLOAD_DIR`, `MAX_FILE_SIZE`, `ALLOWED_EXTENSIONS`, `FRONTEND_URL`, `DEFAULT_ADMIN_USERNAME`.
 
-`backend/.env.example` sets the database name to `sentinel_ops_nexus`, which differs from the code default `sentinelops_nexus`. Adding or removing that line silently switches databases.
+`AI_PROVIDER` and `DEFAULT_ADMIN_USERNAME` were removed from the README and `backend/.env.example` for that reason.
+
+The README's settings template sets the database name to `sentinel_ops_nexus`, which differs from the code default `sentinelops_nexus`. Adding or removing that line in `.env` silently switches databases.
 
 ## 13. Build, run and test
 
-Commands from `README.md` and `frontend/package.json`. There is no CI, Dockerfile, compose file or Makefile.
+Commands from `README.md` and `frontend/package.json`. There is no CI, Dockerfile, compose file or Makefile. Vite 7 needs Node.js 20.19+ or 22.12+ *(checked against the npm registry, not the repo)*.
 
 ```bash
 # Backend (needs MongoDB, and Ollama for the knowledge features)
@@ -410,7 +412,8 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ollama pull llama3.2:1b
 ollama pull nomic-embed-text
-python create_admin.py        # not in the README, but you cannot log in without an admin
+cp .env.example .env          # then edit it
+python create_admin.py        # you cannot log in without an admin
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 # Frontend, http://localhost:3000
@@ -419,7 +422,7 @@ npm install
 npm run dev                   # also: npm run build, npm run lint, npm run preview
 ```
 
-`python create_admin.py` prints the password. Copy it: if `DEFAULT_ADMIN_PASSWORD` is empty, a new one is generated on every run.
+`python create_admin.py` prints the password. Copy it: if `DEFAULT_ADMIN_PASSWORD` is empty, a new one is generated on every run. No route changes a password (`PUT /admin/users/{id}` only accepts `status`, `backend/app/identity_vault/admin_routes.py:296`), so rerunning the script with a new `DEFAULT_ADMIN_PASSWORD` is the only way to change the admin's. It replaces the account, so the admin's id changes too.
 
 **What was checked for this document**
 
@@ -485,21 +488,18 @@ The files in `backend/tests/` are scripts to run by hand. They print PASS or FAI
 | Login token lifetime | 30 days | `backend/app/identity_vault/admin_routes.py:82` |
 | Admin dashboard refresh | 5 seconds | `frontend/src/pages/AdminDashboard.jsx:32` |
 
-### README and comments that do not match the code
+### Code comments that do not match the code
+
+`README.md` and `backend/.env.example` were corrected in the same pull request as this document. These comments in the code were not:
 
 | Claim | What the code does |
 |---|---|
-| Log in with the default admin from `.env` (`README.md:123`) | You must first run `create_admin.py` or `init_admin`, which the README never mentions |
-| `DEFAULT_ADMIN_USERNAME` sets the admin login (`README.md:77`) | Unused. Login is by email, from `DEFAULT_ADMIN_EMAIL`, which the README template omits |
-| ChromaDB is in-memory (`README.md:37`) | It is stored on disk (`backend/app/knowledge_crystal/vector_store.py:29`); `README.md:168` says both |
-| `mission_id` is injected into chunk text (`README.md:44`) | Only title, category and country are |
-| Completely air-gapped (`README.md:25`) | AI calls stay on your Ollama host, but the UI loads Google Fonts |
-| Status changes broadcast over WebSockets (`README.md:156`) | They go only to clients in that mission's room |
-| Use `Depends(require_role(...))` for new endpoints (`README.md:173`) | It exists but is unused, and is a ranking: `require_role("agent")` also admits technicians (`backend/app/utils/dependencies.py:107`) |
 | WebSocket sends `mission_completed`, `mission_failed`, `document_uploaded` (`backend/app/ops_planner/routes.py:579`) | None is ever sent. A result arrives as `mission_moved` |
-| Login via `/auth/ranger/login` (`backend/app/identity_vault/admin_routes.py:44`) | That route does not exist |
+| Login via `/auth/ranger/login` (`backend/app/identity_vault/admin_routes.py:44`) | That route does not exist. Use `/auth/login` |
+| Agents see only their own missions on `/board` (`backend/app/ops_planner/routes.py:251`) | Everyone gets all missions |
+| "Change the default password immediately" (`backend/app/identity_vault/init_admin.py:56`) | No route or page changes a password |
 
-The README's stack, setup commands, listed routes and security note on category filtering are otherwise accurate.
+Also easy to misread: `require_role(...)` is unused, and is a ranking, so `require_role("agent")` also admits technicians (`backend/app/utils/dependencies.py:107`).
 
 ### Dead code
 
@@ -524,7 +524,7 @@ No text aimed at AI tools was found in the tracked files that were read.
 2. Register it in `frontend/src/router/routes.jsx:41` with `ProtectedRoute`.
 3. Add a link in the right navigation file, such as `frontend/src/components/AdminNavigation.jsx:12`.
 
-**Add a setting.** Add a typed field with a default in `backend/app/config/settings.py:17`, read it from `settings`, and add the name to `backend/.env.example`.
+**Add a setting.** Add a typed field with a default in `backend/app/config/settings.py:17`, read it from `settings`, and add the name to `backend/.env.example` and the README template.
 
 **Change a stored shape.** There is no migration tool. Read new fields with `.get(name, default)`, as `ranger-stats` does when it adds a missing score (`backend/app/ops_planner/routes.py:749`). Add indexes in `backend/app/database/mongodb.py:49`; they are created at startup.
 
