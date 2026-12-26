@@ -1,0 +1,26 @@
+sequenceDiagram
+  participant Admin as Admin browser
+  participant Agent as Agent browser
+  participant API as ops_planner/routes.py
+  participant SVC as MissionService
+  participant DB as MongoDB
+  participant WS as ConnectionManager
+  Admin->>API: POST /missions
+  API->>SVC: create_mission
+  SVC->>DB: insert mission (pending)
+  SVC->>WS: broadcast mission_created to everyone
+  Admin->>API: POST /missions/{id}/assign
+  API->>SVC: assign_mission_to_agent
+  SVC->>DB: mission in_progress, agent busy
+  SVC->>WS: mission_assigned to room and to the agent
+  WS-->>Agent: mission_assigned
+  Agent->>API: GET /my-work (refetch)
+  Agent->>API: PATCH /missions/{id}/status
+  API->>SVC: update_mission_status
+  SVC->>DB: conditional update on old status and agent
+  alt no document matched
+    SVC-->>Agent: 409 Conflict
+  else matched
+    SVC->>DB: score +50 or -25, agent free
+    SVC->>WS: mission_moved to room
+  end
