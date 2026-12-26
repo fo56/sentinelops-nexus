@@ -763,7 +763,7 @@ async def get_ranger_stats(
         # Count completed issues (facility_ops uses "assigned_to" field)
         completed_issues = await issues_collection.count_documents({
             "assigned_to": user_id,
-            "status": "resolved"
+            "status": "completed"
         })
         
         # Get current active issue/mission

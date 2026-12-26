@@ -293,6 +293,9 @@ class FacilityOpsService:
         if issue.get("assigned_to") != technician_id:
             raise PermissionError("You are not assigned to this issue")
         
+        if issue.get("status") != IssueStatus.IN_PROGRESS:
+            raise ValueError("An outcome was already submitted for this issue")
+        
         # Update issue based on outcome
         update_data = {
             "outcome": outcome_data.outcome,
@@ -304,23 +307,28 @@ class FacilityOpsService:
         if outcome_data.outcome == IssueOutcome.SUCCESS:
             update_data["status"] = IssueStatus.COMPLETED
             update_data["completed_at"] = datetime.utcnow()
-            
-            # Update technician score +50
-            await self._update_technician_score(technician_id, 50)
+            score_change = 50
             
         else:  # Failed
             # Issue goes back to pending for reassignment
             update_data["status"] = IssueStatus.PENDING
             update_data["assigned_to"] = None
             update_data["assigned_to_name"] = None
-            
-            # Update technician score -25
-            await self._update_technician_score(technician_id, -25)
+            score_change = -25
         
-        await self.issues_collection.update_one(
-            {"_id": ObjectId(issue_id)},
+        # Matching on status means simultaneous submissions only count once
+        result = await self.issues_collection.update_one(
+            {
+                "_id": ObjectId(issue_id),
+                "assigned_to": technician_id,
+                "status": IssueStatus.IN_PROGRESS
+            },
             {"$set": update_data}
         )
+        if result.matched_count == 0:
+            raise ValueError("An outcome was already submitted for this issue")
+        
+        await self._update_technician_score(technician_id, score_change)
         
         # Add activity log
         action = "Work completed - Success" if outcome_data.outcome == IssueOutcome.SUCCESS else "Work failed"
@@ -332,7 +340,9 @@ class FacilityOpsService:
             outcome_data.notes
         )
         
-        return await self.get_issue_by_id(issue_id, "technician", technician_id)
+        # A failed issue is no longer assigned to this technician, so skip the
+        # assignee check (it was already done above)
+        return await self.get_issue_by_id(issue_id, "admin", technician_id)
     
     async def update_issue_status(self, issue_id: str, status_data: IssueStatusUpdate,
                                  admin_id: str, admin_name: str) -> IssueResponse:

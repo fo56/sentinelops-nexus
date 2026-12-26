@@ -167,14 +167,11 @@ async def get_all_users(
                 "criminal_record": user.get("criminal_record", False),
                 "health_issues": user.get("health_issues", False),
                 "created_at": user.get("created_at"),
-                "last_login": user.get("last_login"),
-                "token": user.get("token")
+                "last_login": user.get("last_login")
             }
             response_users.append(response_dict)
         
         logger.info(f"Fetched {len(response_users)} users")
-        if response_users:
-            logger.info(f"First user: {response_users[0]}")
         
         return response_users
     

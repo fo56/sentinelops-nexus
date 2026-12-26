@@ -140,21 +140,13 @@ async def token_login(
         JWT token and user information
     """
     try:
-        # Find user with this token
-        collection = db["users"]
-        user = await collection.find_one({"token": request.token})
+        # Checks that the token exists, has not expired, and the account is active
+        user = await UserService.validate_token(db, request.token)
         
         if not user:
-            logger.warning(f"Invalid token attempted: {request.token}")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token"
-            )
-        
-        if user["status"] != "active":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="User account is not active"
             )
         
         # Update last login
